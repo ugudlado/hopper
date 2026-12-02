@@ -14,14 +14,14 @@ The Vast CLI has returned false zero-result searches for `gpu_ram>=N` filters. `
 
 Common Vast create failures:
 
-| Symptom | Likely cause | Fix |
-| --- | --- | --- |
-| Pod stays in `loading` | Fresh host is pulling a large image | Wait up to 15 minutes before retrying. |
-| `manifest unknown` or invalid image | Bad Docker image tag | Use the known-good Vast profile image. |
-| SSH permission denied | Key missing from Vast account | Run `vastai show ssh-keys`; register `~/.ssh/id_ed25519.pub` if missing. |
-| Instance created but never starts | Vast `create instance --ssh` does not start instances | Harness calls `vastai start instance <id>` after create. |
-| Destroy hangs | Vast prompts interactively | Harness pipes confirmation for destroy. |
-| SSH proxy logs remote forwarding errors | Vast platform proxy issue | Retry later or consider a direct-port refactor if it becomes frequent. |
+| Symptom                                 | Likely cause                                          | Fix                                                                      |
+| --------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------ |
+| Pod stays in `loading`                  | Fresh host is pulling a large image                   | Wait up to 15 minutes before retrying.                                   |
+| `manifest unknown` or invalid image     | Bad Docker image tag                                  | Use the known-good Vast profile image.                                   |
+| SSH permission denied                   | Key missing from Vast account                         | Run `vastai show ssh-keys`; register `~/.ssh/id_ed25519.pub` if missing. |
+| Instance created but never starts       | Vast `create instance --ssh` does not start instances | Harness calls `vastai start instance <id>` after create.                 |
+| Destroy hangs                           | Vast prompts interactively                            | Harness pipes confirmation for destroy.                                  |
+| SSH proxy logs remote forwarding errors | Vast platform proxy issue                             | Retry later or consider a direct-port refactor if it becomes frequent.   |
 
 When a create attempt fails, check the provider state before layering on local fixes:
 
@@ -30,6 +30,75 @@ vastai show instances --raw | jq '.[0] | {id, actual_status, status_msg, ssh_hos
 ```
 
 ## vLLM Runtime Fixes
+
+## RunPod SSH On Git Bash
+
+RunPod creates public ingress for pod `ports` entries beyond `22/tcp`, including
+`*.proxy.runpod.net` URLs for `*/http` ports. Hopper defaults to `22/tcp` only,
+so vLLM is reached via Tailscale or an explicit SSH tunnel.
+
+Public RunPod ports are blocked unless both conditions are true:
+
+```env
+RUNPOD_PUBLIC_PORTS_ACK=I_UNDERSTAND_THIS_IS_PUBLIC
+VLLM_API_KEY=<strong random token>
+```
+
+Generate the API key from Git Bash with OpenSSL:
+
+```bash
+openssl rand -hex 32
+```
+
+With `VLLM_API_KEY` set, `setup-vllm.sh` starts vLLM with `--api-key`, and
+clients must send `Authorization: Bearer <VLLM_API_KEY>`. `RUNPOD_EXPOSE_HTTP=1`
+and custom `RUNPOD_PORTS` are for short manual tests only.
+
+On Windows Git Bash, `runpodctl pod get ... | jq -r ...` can leave a trailing
+carriage return on the parsed SSH port. That turns `22008` into `$'22008\r'`,
+so the harness fails with `Bad port` even though the same endpoint works when
+typed manually from `runpodctl` output. `get_pod_endpoint` strips `\r` from the
+parsed IP and port before calling `ssh`.
+
+RunPod can also publish a pod as `RUNNING` before the SSH endpoint is usable.
+The harness waits for `runpodctl pod get <id>` to expose `.ssh.ip` and
+`.ssh.port` before connecting.
+
+## VS Code Ollama Agent Mode
+
+Hopper's primary contract is still an OpenAI-compatible vLLM endpoint on `:8000`.
+For VS Code clients that only speak the Ollama API, enable the in-pod shim:
+
+```env
+OLLAMA_SHIM_ENABLED=1
+OLLAMA_SHIM_VERSION=0.6.4
+OLLAMA_SHIM_PORT=11434
+```
+
+This keeps vLLM as the only model server and starts a sibling compatibility
+process inside the pod that proxies Ollama requests to `http://127.0.0.1:8000/v1`.
+Use Tailscale to reach it privately:
+
+```text
+http://<tailnet-host>:11434
+```
+
+Do not route this through OpenRouter unless you explicitly want a third-party
+broker in the path. The intended Hopper pattern is local vLLM + local shim,
+both private to the tailnet.
+
+If a create command exits after the pod is created but before setup completes,
+the pod may be reachable by SSH with an empty `/workspace` and no vLLM or
+Tailscale process yet. Recover in place instead of recreating:
+
+```bash
+PROFILE=qwen3.6-27b-4b ./src/gpu.sh runpod restart-vllm
+```
+
+That command re-copies `src/setup-vllm.sh`, joins Tailscale if configured, and
+starts vLLM on the existing pod. It also records an active spend-log entry and
+starts the budget supervisor if the original create command exited before those
+steps ran.
 
 ### Qwen3.x GDN On CUDA < 12.6
 

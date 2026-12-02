@@ -2,16 +2,16 @@
 
 Rent a GPU, run vLLM on it, and stop paying once the daily budget is gone. Works against Vast.ai and RunPod, with Tailscale handling the network so the pod is reachable by hostname from anywhere.
 
-| What you get        | How                                                                          |
-| ------------------- | ---------------------------------------------------------------------------- |
-| Vendors             | Vast.ai, RunPod (one CLI, identical command surface)                         |
-| Inference server    | vLLM, OpenAI-compatible at `:8000` — any client that speaks OpenAI works     |
-| Network             | Tailscale hostname (e.g. `vllm-qwen27b-vast:8000`) — no port-forward, no SSH tunnel per session |
-| Cost control        | Hard `DAILY_BUDGET` ($/day) and optional `DAILY_HOURS` cap with grace countdown before terminate |
-| Reproducibility     | Per-model + per-GPU profiles in `src/profiles/*.env`                         |
-| Adding a vendor     | One file: `src/vendors/<name>.sh` implementing `create`/`ssh`/`terminate`/`status`/`logs` |
+| What you get     | How                                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------ |
+| Vendors          | Vast.ai, RunPod (one CLI, identical command surface)                                             |
+| Inference server | vLLM, OpenAI-compatible at `:8000` — any client that speaks OpenAI works                         |
+| Network          | Tailscale hostname (e.g. `vllm-qwen27b-vast:8000`) — no port-forward, no SSH tunnel per session  |
+| Cost control     | Hard `DAILY_BUDGET` ($/day) and optional `DAILY_HOURS` cap with grace countdown before terminate |
+| Reproducibility  | Per-model + per-GPU profiles in `src/profiles/*.env`                                             |
+| Adding a vendor  | One file: `src/vendors/<name>.sh` implementing `create`/`ssh`/`terminate`/`status`/`logs`        |
 
-> **New here?** There's a course that walks you from zero to a personal coding agent running on a rented GPU, reachable from your laptop and your phone. Start at [`docs/course/README.md`](docs/course/README.md).
+> **New here?** There's a course that walks you from zero to a personal coding agent running on a rented GPU, reachable from your laptop and your phone. Start at [`docs/course/README.md`](docs/course/README.md). On Windows + VS Code + RunPod, take the parallel on-ramp at [`docs/course/00-vscode-runpod.md`](docs/course/00-vscode-runpod.md) instead.
 
 ## Quickstart
 

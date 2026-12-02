@@ -108,6 +108,8 @@ If `command -v remote-session` prints nothing, add `export PATH="$HOME/.local/bi
 
 **Ready?** [**Start with lesson 01 — tmux →**](01-tmux.md)
 
+> **On Windows, or want to drive everything from VS Code with RunPod?** Take the parallel on-ramp first: [**Lesson 0 — Running Hopper from VS Code on Windows with RunPod**](00-vscode-runpod.md). It installs every Windows prerequisite (Git Bash, jq, Tailscale, runpodctl) and ends with Copilot Chat agent mode pointed at your pod.
+
 ## Lessons
 
 1. **[tmux](01-tmux.md)**: Sessions that outlive the terminal you started them in. _This is what makes the device handoff possible._
@@ -121,14 +123,14 @@ If `command -v remote-session` prints nothing, add `export PATH="$HOME/.local/bi
 
 **Plan on roughly $1/hr** for a verified A100 SXM4 80GB on Vast with a recent driver (CUDA 12.6+). It can be a bit less or more depending on the day and what's available. With `DAILY_HOURS=5`, that's about $5/day, or ~$100/month if you run the daily envelope every weekday.
 
-| Lesson         | Time      | GPU cost                           | Device needed    |
-| -------------- | --------- | ---------------------------------- | ---------------- |
-| 01 — tmux      | 15–20 min | $0                                 | Laptop           |
-| 02 — Tailscale | 20–30 min | $0                                 | Laptop + phone   |
-| 03 — Vast.ai   | 20–30 min | $0 until you rent                  | Laptop           |
-| 04 — `gpu.sh`  | 30–45 min | ~$1 for a create + idle window     | Laptop + GPU pod |
-| 05 — Pi        | 30–45 min | GPU running while you test         | Laptop + phone   |
-| 06 — Capstone  | 20–30 min | GPU running during handoff         | Laptop + phone   |
+| Lesson         | Time      | GPU cost                       | Device needed    |
+| -------------- | --------- | ------------------------------ | ---------------- |
+| 01 — tmux      | 15–20 min | $0                             | Laptop           |
+| 02 — Tailscale | 20–30 min | $0                             | Laptop + phone   |
+| 03 — Vast.ai   | 20–30 min | $0 until you rent              | Laptop           |
+| 04 — `gpu.sh`  | 30–45 min | ~$1 for a create + idle window | Laptop + GPU pod |
+| 05 — Pi        | 30–45 min | GPU running while you test     | Laptop + phone   |
+| 06 — Capstone  | 20–30 min | GPU running during handoff     | Laptop + phone   |
 
 The main cost risk is not the course itself; it is forgetting to terminate the pod. Keep the supervisor running whenever the GPU is up.
 
@@ -149,5 +151,5 @@ The main cost risk is not the course itself; it is forgetting to terminate the p
 
 ---
 
-|  |  | **[Lesson 01 — tmux →](01-tmux.md)** |
-| :--- | :---: | ---: |
+|     |     | **[Lesson 01 — tmux →](01-tmux.md)** |
+| :-- | :-: | -----------------------------------: |

@@ -21,17 +21,39 @@ DEFAULT_RUNPOD_VOLUME_ID=""
 DEFAULT_DATA_CENTER_IDS=""
 DEFAULT_VOLUME_NAME="vllm-cache"
 DEFAULT_VOLUME_SIZE_GB="60"
-DEFAULT_VOLUME_CREATE_DC="EU-SE-1"
+DEFAULT_VOLUME_CREATE_DC="EU-SE-1"  # override with VOLUME_CREATE_DC in .env
 DEFAULT_VLLM_MODEL="QuantTrio/Qwen3-Coder-30B-A3B-Instruct-AWQ"
 DEFAULT_VLLM_MAX_LEN="65536"
+
+# Windows/Git Bash boundary: all CRLF normalization lives in these two
+# helpers. Values parsed from CLI/JSON output go through strip_cr; files
+# written on Windows go through crlf_stripped_copy. Don't open-code \r
+# stripping elsewhere — a missed site is how "Bad port '22008\r'" happens.
+strip_cr() {
+  printf '%s' "${1//$'\r'/}"
+}
+
+crlf_stripped_copy() {
+  # Print the path of a CRLF-stripped temp copy of $1. Caller removes it.
+  local tmp
+  tmp="$(mktemp 2>/dev/null || echo "$1.tmp.$$")"
+  sed 's/\r$//' "$1" > "$tmp"
+  printf '%s' "$tmp"
+}
 
 load_env_file() {
   local env_path="$1"
   if [ -f "$env_path" ]; then
+    # Source via a CRLF-stripped temp copy so values saved with Windows line
+    # endings don't carry a trailing \r into bash variables (which silently
+    # breaks ssh -i, curl URLs, file paths, etc.).
+    local tmp
+    tmp="$(crlf_stripped_copy "$env_path")"
     # shellcheck source=/dev/null
     set -a
-    . "$env_path"
+    . "$tmp"
     set +a
+    rm -f "$tmp"
   fi
 }
 
@@ -79,6 +101,7 @@ REMOTE_PORT="${REMOTE_PORT:-8000}"
 VLLM_PORT="${VLLM_PORT:-$REMOTE_PORT}"
 VLLM_MODEL="${VLLM_MODEL:-$DEFAULT_VLLM_MODEL}"
 VLLM_MAX_LEN="${VLLM_MAX_LEN:-$DEFAULT_VLLM_MAX_LEN}"
+VLLM_API_KEY="${VLLM_API_KEY:-}"
 TAILSCALE_AUTHKEY="${TAILSCALE_AUTHKEY:-}"
 TAILSCALE_HOSTNAME="${TAILSCALE_HOSTNAME:-}"
 TAILSCALE_STATE_FILE="${TAILSCALE_STATE_FILE:-/workspace/tailscale.state}"
@@ -125,7 +148,12 @@ pod_access_url() {
 }
 
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_ed25519}"
-SSH_OPTS="-o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -i $SSH_KEY"
+# Vendor files may override SSH_KEY at source time (see runpod.sh's
+# runpodctl-key probe) — they must call rebuild_ssh_opts after doing so.
+rebuild_ssh_opts() {
+  SSH_OPTS="-o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -i $SSH_KEY"
+}
+rebuild_ssh_opts
 RUNPOD_BIN="${RUNPOD_BIN:-}"
 USE_RUNPODCTL_SSH="${USE_RUNPODCTL_SSH:-0}"
 CREATE_POD_NAME="${POD_NAME:-$DEFAULT_POD_NAME}"
@@ -180,7 +208,7 @@ build_remote_env_prefix() {
     TAILSCALE_HOSTNAME="$(effective_tailnet_hostname)"
   fi
 
-  for var in VLLM_MODEL VLLM_MAX_LEN VLLM_PORT VLLM_GPU_UTIL VLLM_TOOL_PARSER VLLM_REASONING_PARSER VLLM_EXTRA_ARGS TAILSCALE_AUTHKEY TAILSCALE_HOSTNAME TAILSCALE_STATE_FILE; do
+  for var in VLLM_MODEL VLLM_MAX_LEN VLLM_PORT VLLM_GPU_UTIL VLLM_TOOL_PARSER VLLM_REASONING_PARSER VLLM_EXTRA_ARGS VLLM_API_KEY OLLAMA_SHIM_ENABLED OLLAMA_SHIM_VERSION OLLAMA_SHIM_PORT OLLAMA_SHIM_BIND_HOST TAILSCALE_AUTHKEY TAILSCALE_HOSTNAME TAILSCALE_STATE_FILE; do
     value="${!var:-}"
     if [ -n "$value" ]; then
       prefix+="$var=$(printf '%q' "$value") "
@@ -191,14 +219,27 @@ build_remote_env_prefix() {
 
 run_remote_setup() {
   local setup_dest="/workspace/setup-vllm.sh"
-  local remote_env
+  local bridge_dest="/workspace/vscode-ollama-bridge.py"
+  local remote_env setup_tmp
 
   if [ -z "$CREATE_RUNPOD_VOLUME_ID" ]; then
     echo "WARNING: no network volume attached — model will not persist across pod recreations."
   fi
 
   echo "Copying setup script to pod ($setup_dest)..."
-  scp $SSH_OPTS -P "$POD_SSH_PORT" "$SCRIPT_DIR/setup-vllm.sh" "root@$POD_IP:$setup_dest"
+  setup_tmp="$(crlf_stripped_copy "$SCRIPT_DIR/setup-vllm.sh")"
+  if ! scp $SSH_OPTS -P "$POD_SSH_PORT" "$setup_tmp" "root@$POD_IP:$setup_dest"; then
+    rm -f "$setup_tmp"
+    return 1
+  fi
+  rm -f "$setup_tmp"
+
+  if [ -f "$SCRIPT_DIR/vscode-ollama-bridge.py" ]; then
+    echo "Copying Ollama bridge to pod ($bridge_dest)..."
+    if ! scp $SSH_OPTS -P "$POD_SSH_PORT" "$SCRIPT_DIR/vscode-ollama-bridge.py" "root@$POD_IP:$bridge_dest"; then
+      return 1
+    fi
+  fi
 
   remote_env="$(build_remote_env_prefix)"
   if direct_access_enabled; then
@@ -243,6 +284,17 @@ start_tunnel() {
   ssh $SSH_OPTS -T -N -L "$LOCAL_PORT:127.0.0.1:$REMOTE_PORT" -p "$POD_SSH_PORT" "root@$POD_IP"
 }
 
+# curl against the pod's vLLM API, adding the bearer when VLLM_API_KEY is
+# set — otherwise every status/health probe 401s and reports a healthy
+# server as unreachable.
+vllm_curl() {
+  if [ -n "$VLLM_API_KEY" ]; then
+    curl -H "Authorization: Bearer $VLLM_API_KEY" "$@"
+  else
+    curl "$@"
+  fi
+}
+
 record_spend_start() {
   # Usage: record_spend_start [explicit_rate]
   # If explicit_rate is provided, use it (vendor-supplied $/hr). Otherwise fall
@@ -265,6 +317,13 @@ record_spend_stop() {
   now="$(date +%s)"
   end_pod="${1:-$POD_ID}"
   echo "$now $end_pod STOP" >> "$SPEND_LOG"
+}
+
+# Print pod ids with a start entry and no matching STOP.
+# Same log format as compute_spend_today: <epoch> <pod_id> <rate_or_STOP>.
+spend_log_active_pods() {
+  [ -f "$SPEND_LOG" ] || return 0
+  awk '$3 != "STOP" { a[$2] = 1 } $3 == "STOP" { delete a[$2] } END { for (p in a) print p }' "$SPEND_LOG"
 }
 
 compute_spend_today() {

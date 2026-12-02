@@ -434,7 +434,7 @@ else:
   if direct_access_enabled; then
     local url
     url="$(pod_access_url)/v1/models"
-    if curl -fsS --max-time 3 "$url" 2>/dev/null | python3 -c "
+    if vllm_curl -fsS --max-time 3 "$url" 2>/dev/null | python3 -c "
 import json, sys
 d = json.load(sys.stdin)
 models = d.get('data', [])
@@ -448,7 +448,7 @@ else:
       echo "  unreachable on $(pod_access_url)"
     fi
   else
-    if curl -fsS --max-time 3 "http://localhost:$LOCAL_PORT/v1/models" 2>/dev/null | python3 -c "
+    if vllm_curl -fsS --max-time 3 "http://localhost:$LOCAL_PORT/v1/models" 2>/dev/null | python3 -c "
 import json, sys
 d = json.load(sys.stdin)
 models = d.get('data', [])
