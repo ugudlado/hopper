@@ -13,7 +13,7 @@ Personal infrastructure for running large open-weight coding models cheaply. hop
 
 ## Must
 
-- Offer one CLI with the same command surface across vendors: `gpu.sh <vendor> create|ssh|tunnel|terminate|status|logs|spend|supervise`.
+- Offer one CLI with the same command surface across vendors: `gpu.sh <vendor> create|ssh|tunnel|terminate|status|health|logs|restart-vllm|spend|supervise`.
 - Serve vLLM OpenAI-compatible at `:8000`, reachable by Tailscale hostname with no port-forward.
 - Enforce `DAILY_BUDGET` ($/day) and optional `DAILY_HOURS`: the supervisor notifies, counts down `SUPERVISOR_GRACE_SECS` (default 60) so you can abort, then terminates.
 - Keep model and GPU choices reproducible as profiles in `src/profiles/*.env`.
@@ -22,7 +22,7 @@ Personal infrastructure for running large open-weight coding models cheaply. hop
 ## Must not
 
 - Overspend: a pod must never outlive the cap unattended (inferred from the contract).
-- Do health recovery. `supervise` is cost and hours only; auto-recreate and vLLM restarts were deliberately dropped.
+- Do health recovery. `supervise` is cost and hours only; auto-recreate and automatic vLLM restarts were deliberately dropped (the manual `restart-vllm` command stays).
 - Grow into the agent harness, prompt routing or workflow tooling: that lives in `~/code/orchestrator` and consumes hopper's output over Tailscale.
 - Commit secrets (`src/.env`: vendor API keys and the Tailscale auth key) or runtime state.
 - Add a registry, plugin system or framework to the dispatcher.
