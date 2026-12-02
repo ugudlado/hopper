@@ -26,3 +26,23 @@ __pycache__/
 # Tmp
 .tmp/
 .review
+
+# Skills installed with npx skills (restore after a clone or in a new worktree: npx -y skills@1.10.0 install -a claude-code codex -y)
+.agents/skills/develop
+.claude/skills/develop
+.agents/skills/explorer
+.claude/skills/explorer
+.agents/skills/designer
+.claude/skills/designer
+.agents/skills/design-reviewer
+.claude/skills/design-reviewer
+.agents/skills/developer
+.claude/skills/developer
+.agents/skills/code-reviewer
+.claude/skills/code-reviewer
+.agents/skills/qa-tester
+.claude/skills/qa-tester
+.agents/skills/learner
+.claude/skills/learner
+.agents/skills/project-setup
+.claude/skills/project-setup
